@@ -10,6 +10,12 @@ pubspec.lock
 **/doc/api/
 .fvm/
 
+# Locally generated Flutter desktop platform folders. `flutter` scaffolds these
+# on demand for whatever host it runs on; the example app only commits macos.
+# Note it also rewrites example/.metadata to swap the platform entry — discard
+# that too rather than committing it.
+**/windows/
+
 # Node (reference oracle)
 reference/node_modules/
 
