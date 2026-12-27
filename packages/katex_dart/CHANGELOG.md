@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix the word order of right-to-left phrases in `\text{}`: words, and the spaces and punctuation
+  between them, are now shaped as one run.
+
 ## 0.1.1
 
 - Bump `args` to ^2.7.0, `meta` to ^1.18.3

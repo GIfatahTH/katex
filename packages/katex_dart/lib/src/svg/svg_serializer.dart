@@ -183,6 +183,10 @@ class _SvgSerializer {
     if (node.rtl) {
       _buf.write(' direction="rtl" unicode-bidi="bidi-override"');
     }
+    // XML collapses consecutive spaces, but the run was measured with them.
+    if (node.text.contains('  ')) {
+      _buf.write(' xml:space="preserve"');
+    }
     _buf
       ..write('>')
       ..write(_escapeText(node.text))
