@@ -312,6 +312,76 @@ void main() {
       expect(found.map((r) => r.text), ['مرة', 'كتاب']);
     });
 
+    // Each box is laid out left to right, so a right-to-left phrase has to be
+    // one run or its words come out in reverse reading order.
+    List<String> texts(String tex) => runs(renderToBox(tex)).map((r) => r.text).toList();
+
+    test('two Arabic words form ONE rtl run', () {
+      final found = runs(renderToBox(r'\text{واحد اثنان}'));
+      expect(found, hasLength(1));
+      expect(found.single.text, 'واحد اثنان');
+      expect(found.single.rtl, isTrue);
+    });
+
+    test('three words form one run', () {
+      expect(texts(r'\text{واحد اثنان ثلاثة}'), ['واحد اثنان ثلاثة']);
+    });
+
+    test('explicit spaces between words stay inside the run', () {
+      expect(texts(r'\text{واحد\ اثنان~ثلاثة}'), ['واحد اثنان ثلاثة']);
+    });
+
+    test('punctuation between words stays inside the run', () {
+      expect(texts(r'\text{القصيبة + السلك}'), ['القصيبة + السلك']);
+      expect(texts(r'\text{كاشف: زوال}'), ['كاشف: زوال']);
+      expect(texts(r'\text{أول -- ثان --- ثالث}'), ['أول – ثان — ثالث']);
+    });
+
+    test('spaces and punctuation at the edges stay outside the run', () {
+      expect(texts(r'\text{(تحقيق الثمانية)}'), ['تحقيق الثمانية']);
+      expect(texts(r'\text{:صيغة الميثانول}'), ['صيغة الميثانول']);
+      expect(texts(r'\text{ مرة أخرى. }'), ['مرة أخرى']);
+    });
+
+    test('a bracket pair is not split by the end of the run', () {
+      expect(texts(r'\text{كلمة (شرح)}'), ['كلمة (شرح)']);
+      expect(texts(r'\text{كلمة ([شرح])}'), ['كلمة ([شرح])']);
+    });
+
+    test('a bracket pair is not split by the start of the run', () {
+      expect(texts(r'\text{(أ) باء}'), ['(أ) باء']);
+      expect(texts(r'\text{(أ) و(ب)}'), ['(أ) و(ب)']);
+    });
+
+    test('unbalanced brackets fall back to one run per word', () {
+      expect(texts(r'\text{أ) باء جيم}'), ['أ', 'باء', 'جيم']);
+      expect(texts(r'\text{كلمة (شرح a}'), ['كلمة', 'شرح']);
+      expect(texts(r'\text{كلمة ([شرح)] هنا}'), ['كلمة', 'شرح', 'هنا']);
+    });
+
+    test('digits still break the run', () {
+      expect(texts(r'\text{من 3 إلى}'), ['من', 'إلى']);
+    });
+
+    test('separate text groups stay separate runs in source order', () {
+      expect(texts(r'\text{أ}\ \text{ب}'), ['أ', 'ب']);
+    });
+
+    test('diacritics stay in the phrase run', () {
+      expect(texts(r'\text{الطَّاقَةُ الْمُفِيدَةُ}'), ['الطَّاقَةُ الْمُفِيدَةُ']);
+    });
+
+    test('two Hebrew words form one rtl run', () {
+      final found = runs(renderToBox(r'\text{שלום עולם}'));
+      expect(found.single.text, 'שלום עולם');
+      expect(found.single.rtl, isTrue);
+    });
+
+    test('SVG keeps consecutive spaces inside a run', () {
+      expect(renderToSvg(r'\text{أ~~ب}'), contains('xml:space="preserve"'));
+      expect(renderToSvg(r'\text{أ ب}'), isNot(contains('xml:space')));
+    });
+
     test('scripts KaTeX already handles are untouched', () {
       // Latin, accented Latin, Greek, Cyrillic and CJK all keep the per-glyph
       // path, so this change cannot regress anything that renders today.
