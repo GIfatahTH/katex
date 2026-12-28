@@ -1,126 +1,102 @@
 /// Decides which nodes of a `\text{}` body are shaped together as one run.
 ///
 /// Boxes are laid out left to right, so every run boundary inside a
-/// right-to-left phrase shows the two sides in reverse reading order. A run
-/// therefore has to span the whole phrase, including the spaces and punctuation
-/// between its words. Spaces and punctuation around the phrase are left to
-/// KaTeX, and so is anything next to Latin or digits.
+/// right-to-left phrase shows the two sides in reverse reading order. A text
+/// that holds a complex script is therefore one run from end to end, with its
+/// digits, signs and Latin: ordering them is the text engine's job. Only the
+/// spaces around it, and what is not text (a formula, a kern), stay outside.
 library;
 
 import 'package:katex_dart/src/ast/parse_node.dart' as ast;
 import 'package:katex_dart/src/build/text_run.dart';
+import 'package:katex_dart/src/symbols/symbols.dart';
+import 'package:katex_dart/src/symbols/unicode_symbols.dart';
+import 'package:katex_dart/src/symbols/unicode_symbols.g.dart';
 
 /// A run covering the body nodes from [start] up to [end] (exclusive).
 typedef TextRun = ({int start, int end, String text, bool rtl});
 
 const Set<String> _spaces = {' ', r'\ ', r'\space', r'\nobreakspace'};
 
-const Set<String> _punctuation = {
-  '.', ',', ':', ';', '!', '?', '-', '+', '/', '=', '*', '|', '"', //
-  '«', '»', '…', '–', '—', '×', '÷', '(', ')', '[', ']',
+/// The combining mark of each text accent command: `\'` to U+0301.
+final Map<String, String> _markOf = {
+  for (final e in unicodeAccents.entries) e.value.text: e.key,
 };
 
-/// The parser folds `--` and `---` into one node; inside a run the dash itself
-/// has to be written.
-const Map<String, String> _dashLigatures = {'--': '–', '---': '—'};
+/// The accented letter of each base and mark: `e` + U+0301 to `é`.
+final Map<String, String> _precomposed = {
+  for (final e in unicodeSymbols.entries) e.value: e.key,
+};
 
-const Map<String, String> _openerOf = {')': '(', ']': '['};
+/// The characters [node] shows, or null if it is not plain text.
+String? _textOf(ast.ParseNode node) => switch (node) {
+  ast.SpacingNode() => _spaces.contains(node.text) ? ' ' : null,
+  ast.AccentTokenNode() || ast.OpTokenNode() => null,
+  ast.SymbolParseNode() => _symbolText(node),
+  ast.OrdGroupNode() => _joined(node.body),
+  ast.AccentNode() => _accentedText(node),
+  _ => null,
+};
 
-typedef _Piece = ({String text, bool complex});
+/// A character is written as itself: KaTeX's table swaps some (`·`) for ones
+/// only its own fonts have. A command or ligature (`\%`, `--`) is written as
+/// what it stands for.
+String? _symbolText(ast.SymbolParseNode node) => switch (node.text) {
+  '' => null,
+  final text when text.runes.length == 1 => text,
+  final text => Symbols.lookup(node.mode, text)?.replace,
+};
 
-/// What [node] adds to a run, or null if no run can pass through it.
-_Piece? _pieceOf(ast.ParseNode node) {
-  if (node is ast.SpacingNode) {
-    return _spaces.contains(node.text) ? (text: ' ', complex: false) : null;
+String? _joined(List<ast.ParseNode> nodes) {
+  final out = StringBuffer();
+  for (final node in nodes) {
+    final text = _textOf(node);
+    if (text == null) return null;
+    out.write(text);
   }
-  if (node is! ast.SymbolParseNode || node.text.isEmpty) return null;
-  final text = node.text;
-  if (isComplexScript(text.runes.first)) return (text: text, complex: true);
-  final dash = _dashLigatures[text];
-  if (dash != null) return (text: dash, complex: false);
-  return _punctuation.contains(text) ? (text: text, complex: false) : null;
+  return out.toString();
+}
+
+/// The parser splits `é` into an accent over `e`; in a run it is one letter.
+String? _accentedText(ast.AccentNode node) {
+  final mark = _markOf[node.label];
+  final base = switch (_textOf(node.base)) {
+    'ı' => 'i',
+    'ȷ' => 'j',
+    final text => text,
+  };
+  if (mark == null || base == null) return null;
+  return _precomposed['$base$mark'] ?? '$base$mark';
 }
 
 /// The runs of [body], in source order and without overlap.
 List<TextRun> findTextRuns(List<ast.ParseNode> body) {
   final runs = <TextRun>[];
-  var stretch = <_Piece>[];
+  var stretch = <String>[];
   for (var i = 0; i <= body.length; i++) {
-    final piece = i < body.length ? _pieceOf(body[i]) : null;
-    if (piece != null) {
-      stretch.add(piece);
+    final text = i < body.length ? _textOf(body[i]) : null;
+    if (text != null) {
+      stretch.add(text);
     } else if (stretch.isNotEmpty) {
-      _addRuns(stretch, i - stretch.length, runs);
-      stretch = <_Piece>[];
+      final run = _runOf(stretch, i - stretch.length);
+      if (run != null) runs.add(run);
+      stretch = <String>[];
     }
   }
   return runs;
 }
 
-/// Adds the runs of one [stretch], whose first node is at [offset] in the body.
-void _addRuns(List<_Piece> stretch, int offset, List<TextRun> runs) {
-  final first = stretch.indexWhere((p) => p.complex);
-  if (first < 0) return;
-  final last = stretch.lastIndexWhere((p) => p.complex);
-
-  void add(int from, int to) {
-    final pieces = stretch.sublist(from, to + 1);
-    final text = pieces.map((p) => p.text).join();
-    runs.add((
-      start: offset + from,
-      end: offset + to + 1,
-      text: text,
-      rtl: text.runes.any(isRtl),
-    ));
-  }
-
-  final phrase = _closeBrackets(stretch, first, last);
-  if (phrase != null) {
-    add(phrase.$1, phrase.$2);
-    return;
-  }
-
-  // Unbalanced brackets: one run per unbroken word.
-  int? wordStart;
-  for (var i = first; i <= last; i++) {
-    if (!stretch[i].complex) continue;
-    wordStart ??= i;
-    if (i == last || !stretch[i + 1].complex) {
-      add(wordStart, i);
-      wordStart = null;
-    }
-  }
-}
-
-/// Widens `first..last` until no bracket pair crosses its ends, or returns null
-/// if a bracket inside it has no properly nested partner.
-(int, int)? _closeBrackets(List<_Piece> stretch, int first, int last) {
-  final partner = <int, int>{};
-  final open = <int>[];
-  for (var i = 0; i < stretch.length; i++) {
-    final text = stretch[i].text;
-    if (text == '(' || text == '[') {
-      open.add(i);
-    } else if (open.isNotEmpty && stretch[open.last].text == _openerOf[text]) {
-      final j = open.removeLast();
-      partner[i] = j;
-      partner[j] = i;
-    }
-  }
-
-  var from = first;
-  var to = last;
-  // `from..to` is walked once: `low` and `high` are the part already checked.
-  var low = first;
-  var high = first - 1;
-  while (low > from || high < to) {
-    final i = high < to ? ++high : --low;
-    final text = stretch[i].text;
-    if (text != '(' && text != '[' && !_openerOf.containsKey(text)) continue;
-    final j = partner[i];
-    if (j == null) return null;
-    if (j < from) from = j;
-    if (j > to) to = j;
-  }
-  return (from, to);
+/// The run of one [stretch] of texts, whose first node is at [offset] in the
+/// body, or null if KaTeX can build all of it.
+TextRun? _runOf(List<String> stretch, int offset) {
+  if (!stretch.any((t) => t.runes.any(isComplexScript))) return null;
+  final first = stretch.indexWhere((t) => t != ' ');
+  final last = stretch.lastIndexWhere((t) => t != ' ');
+  final text = stretch.sublist(first, last + 1).join();
+  return (
+    start: offset + first,
+    end: offset + last + 1,
+    text: text,
+    rtl: text.runes.any(isRtl),
+  );
 }

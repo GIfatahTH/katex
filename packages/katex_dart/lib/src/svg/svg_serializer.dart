@@ -169,7 +169,8 @@ class _SvgSerializer {
   /// Unlike [_writeGlyph] this cannot use a glyph outline: the run's script is
   /// not in the KaTeX fonts, and its letterforms depend on context, so the
   /// shaping has to be left to the renderer. `direction="rtl"` plus
-  /// `unicode-bidi="bidi-override"` keeps a right-to-left run in logical order.
+  /// `unicode-bidi="embed"` orders a right-to-left run without reversing the
+  /// digits and Latin in it.
   ///
   /// No `font-family` is emitted on purpose — the embedded KaTeX faces have no
   /// coverage here, so the renderer must fall back to a system font that does.
@@ -181,7 +182,7 @@ class _SvgSerializer {
       ..write('<text x="0" y="0" ')
       ..write('font-size="${_num(size)}"');
     if (node.rtl) {
-      _buf.write(' direction="rtl" unicode-bidi="bidi-override"');
+      _buf.write(' direction="rtl" unicode-bidi="embed"');
     }
     // XML collapses consecutive spaces, but the run was measured with them.
     if (node.text.contains('  ')) {
