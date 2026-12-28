@@ -12,24 +12,19 @@ List<TextRun> _runs(String text) {
 void main() {
   group('findTextRuns', () {
     test('returns node ranges with an exclusive end', () {
-      expect(_runs('(أب) x ج.'), [
-        (start: 1, end: 3, text: 'أب', rtl: true),
-        (start: 7, end: 8, text: 'ج', rtl: true),
+      expect(_runs(' أب 1 '), [(start: 1, end: 5, text: 'أب 1', rtl: true)]);
+    });
+
+    test('a node it cannot write splits the text', () {
+      expect(_runs(r'أ\,ب'), [
+        (start: 0, end: 1, text: 'أ', rtl: true),
+        (start: 2, end: 3, text: 'ب', rtl: true),
       ]);
     });
 
     test('has no run without a complex script', () {
       expect(_runs('a (b) 1'), isEmpty);
       expect(_runs('( : )'), isEmpty);
-    });
-
-    test('widens through brackets in both directions until balanced', () {
-      expect(_runs('[(أ) ب (ج)]').single.text, '(أ) ب (ج)');
-      expect(_runs('([أ] ب)').single.text, '[أ] ب');
-    });
-
-    test('leaves a stray bracket outside the phrase alone', () {
-      expect(_runs(') أ ب (').single.text, 'أ ب');
     });
   });
 }

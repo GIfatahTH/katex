@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Fix the word order of right-to-left phrases in `\text{}`: words, and the spaces and punctuation
-  between them, are now shaped as one run.
+- Fix the word order of right-to-left phrases in `\text{}`: a text holding a right-to-left script is
+  now shaped as one run from end to end, with its digits, signs and Latin. Quantities in it (`15 °C`,
+  `-5`, `80%`) keep reading left to right.
+- SVG: a right-to-left run no longer reverses its digits and Latin.
 
 ## 0.1.1
 

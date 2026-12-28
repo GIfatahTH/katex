@@ -67,8 +67,7 @@ bool _isFinitePositive(double v) => v.isFinite && v > 0;
 
 /// A stand-in for a backend measurer, so a test can assert the reported
 /// dimensions reach the box tree rather than depending on the estimate.
-TextRunMetrics _fixedMeasurer(String text) =>
-    const TextRunMetrics(width: 7, height: 3, depth: 2);
+TextRunMetrics _fixedMeasurer(String text) => const TextRunMetrics(width: 7, height: 3, depth: 2);
 
 void main() {
   group('renderToBox builds every gallery expression', () {
@@ -272,8 +271,7 @@ void main() {
   // letterforms in reversed order. The whole word has to reach the backend as
   // a single string for the platform to shape and reorder it.
   group('complex-script text runs', () {
-    List<TextRunNode> runs(BoxNode root) =>
-        _flatten(root).whereType<TextRunNode>().toList();
+    List<TextRunNode> runs(BoxNode root) => _flatten(root).whereType<TextRunNode>().toList();
 
     test('an Arabic word becomes ONE run holding the whole word', () {
       final found = runs(renderToBox(r'\text{مرة}'));
@@ -306,15 +304,10 @@ void main() {
       );
     });
 
-    test('two words separated by Latin produce two runs', () {
-      final found = runs(renderToBox(r'\text{مرة a كتاب}'));
-      expect(found, hasLength(2));
-      expect(found.map((r) => r.text), ['مرة', 'كتاب']);
-    });
-
     // Each box is laid out left to right, so a right-to-left phrase has to be
     // one run or its words come out in reverse reading order.
-    List<String> texts(String tex) => runs(renderToBox(tex)).map((r) => r.text).toList();
+    // The marks around quantities have their own test.
+    List<String> texts(String tex) => runs(renderToBox(tex)).map((r) => r.text.replaceAll('\u200e', '')).toList();
 
     test('two Arabic words form ONE rtl run', () {
       final found = runs(renderToBox(r'\text{واحد اثنان}'));
@@ -337,30 +330,66 @@ void main() {
       expect(texts(r'\text{أول -- ثان --- ثالث}'), ['أول – ثان — ثالث']);
     });
 
-    test('spaces and punctuation at the edges stay outside the run', () {
-      expect(texts(r'\text{(تحقيق الثمانية)}'), ['تحقيق الثمانية']);
-      expect(texts(r'\text{:صيغة الميثانول}'), ['صيغة الميثانول']);
-      expect(texts(r'\text{ مرة أخرى. }'), ['مرة أخرى']);
+    test('digits, signs and Latin stay inside the run', () {
+      for (final text in <String>[
+        'خطأ 1: إهمال',
+        'جسم 1',
+        'من 3 إلى',
+        'الحالة (2): تبريد المعدن',
+        'ΔT = 15 °C مرتفعة',
+        'مرة a كتاب',
+        'القوة F [N]؛ الكتلة m، ثم 9.8 - 2',
+      ]) {
+        expect(texts('\\text{$text}'), [text], reason: text);
+      }
     });
 
-    test('a bracket pair is not split by the end of the run', () {
-      expect(texts(r'\text{كلمة (شرح)}'), ['كلمة (شرح)']);
-      expect(texts(r'\text{كلمة ([شرح])}'), ['كلمة ([شرح])']);
+    test('punctuation at the edges belongs to the run', () {
+      expect(texts(r'\text{(تحقيق الثمانية)}'), ['(تحقيق الثمانية)']);
+      expect(texts(r'\text{صيغة الميثانول:}'), ['صيغة الميثانول:']);
     });
 
-    test('a bracket pair is not split by the start of the run', () {
-      expect(texts(r'\text{(أ) باء}'), ['(أ) باء']);
-      expect(texts(r'\text{(أ) و(ب)}'), ['(أ) و(ب)']);
+    test('spaces at the edges stay outside the run', () {
+      expect(texts(r'\text{ مرة أخرى. }'), ['مرة أخرى.']);
     });
 
-    test('unbalanced brackets fall back to one run per word', () {
-      expect(texts(r'\text{أ) باء جيم}'), ['أ', 'باء', 'جيم']);
-      expect(texts(r'\text{كلمة (شرح a}'), ['كلمة', 'شرح']);
-      expect(texts(r'\text{كلمة ([شرح)] هنا}'), ['كلمة', 'شرح', 'هنا']);
+    test('brackets need no partner', () {
+      expect(texts(r'\text{أ) باء جيم}'), ['أ) باء جيم']);
+      expect(texts(r'\text{كلمة (شرح a}'), ['كلمة (شرح a']);
     });
 
-    test('digits still break the run', () {
-      expect(texts(r'\text{من 3 إلى}'), ['من', 'إلى']);
+    test('escaped characters are written as what they show', () {
+      expect(texts(r'\text{نسبة 80\% و\#1}'), ['نسبة 80% و#1']);
+    });
+
+    test('a character is written as itself, not as its KaTeX glyph', () {
+      expect(texts(r'\text{السعة J/(kg·°C)}'), ['السعة J/(kg·°C)']);
+    });
+
+    test('accented Latin is written as one character', () {
+      expect(texts(r'\text{القوة (Énergie, île)}'), ['القوة (Énergie, île)']);
+      expect(texts(r"\text{كلمة \'{e}}"), ['كلمة é']);
+    });
+
+    test('a formula ends the run', () {
+      expect(texts(r'\text{السرعة $v$ ثابتة}'), ['السرعة', 'ثابتة']);
+    });
+
+    test('a quantity is marked but not measured with its marks', () {
+      String? measured;
+      final found = runs(
+        renderToBox(
+          r'\text{الكتلة 5 kg}',
+          options: KatexOptions(
+            measureTextRun: (text) {
+              measured = text;
+              return defaultTextRunMeasurer(text);
+            },
+          ),
+        ),
+      );
+      expect(found.single.text, 'الكتلة \u200e5 kg\u200e');
+      expect(measured, 'الكتلة 5 kg');
     });
 
     test('separate text groups stay separate runs in source order', () {
@@ -416,6 +445,13 @@ void main() {
       expect(svg, contains('direction="rtl"'));
       // One element, not one per character.
       expect(RegExp('<text').allMatches(svg).length, 1);
+    });
+
+    test('SVG does not reverse the digits of a run', () {
+      // `bidi-override` forces every character right to left: 15 reads 51.
+      final svg = renderToSvg(r'\text{جسم 15}');
+      expect(svg, contains('unicode-bidi="embed"'));
+      expect(svg, isNot(contains('bidi-override')));
     });
   });
 
@@ -854,10 +890,8 @@ void main() {
     // accent-wrapped base in for rendering — `supSubGroup.children[0] =
     // accentWrap`. Expected dimensions are KaTeX 0.17.0's own.
     group('accent with sub/superscript', () {
-      int glyphCount(BoxNode root, int codepoint) => _flatten(root)
-          .whereType<GlyphNode>()
-          .where((g) => g.codepoint == codepoint)
-          .length;
+      int glyphCount(BoxNode root, int codepoint) =>
+          _flatten(root).whereType<GlyphNode>().where((g) => g.codepoint == codepoint).length;
 
       const u = 0x75;
 
@@ -947,9 +981,7 @@ void main() {
         double bottom(VListPosition p) => p.shift + p.box.depth;
         double top(VListPosition p) => p.shift - p.box.height;
 
-        final ced = _flatten(renderToBox(r'\text{\c c}'))
-            .whereType<VList>()
-            .firstWhere((v) => v.positions.length >= 2);
+        final ced = _flatten(renderToBox(r'\text{\c c}')).whereType<VList>().firstWhere((v) => v.positions.length >= 2);
         expect(
           bottom(ced.positions.last),
           greaterThan(bottom(ced.positions.first)),
@@ -957,9 +989,7 @@ void main() {
         );
 
         // Control: the circumflex extends above the base instead.
-        final hat = _flatten(renderToBox(r'\text{\^a}'))
-            .whereType<VList>()
-            .firstWhere((v) => v.positions.length >= 2);
+        final hat = _flatten(renderToBox(r'\text{\^a}')).whereType<VList>().firstWhere((v) => v.positions.length >= 2);
         expect(
           top(hat.positions.last),
           lessThan(top(hat.positions.first)),

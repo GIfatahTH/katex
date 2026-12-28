@@ -10,6 +10,7 @@ import 'package:katex_dart/src/build/build_expression.dart';
 import 'package:katex_dart/src/build/builders/units.dart';
 import 'package:katex_dart/src/build/options.dart';
 import 'package:katex_dart/src/build/style.dart';
+import 'package:katex_dart/src/build/text_run_quantities.dart';
 import 'package:katex_dart/src/build/text_run_segments.dart';
 
 /// Registers the wrapper/presentation builders into [registry].
@@ -134,7 +135,7 @@ List<BoxNode> _buildTextBody(
     out.add(
       withAtomClass(
         TextRunNode(
-          text: run.text,
+          text: run.rtl ? keepQuantitiesLtr(run.text) : run.text,
           width: metrics.width * options.sizeMultiplier,
           height: metrics.height * options.sizeMultiplier,
           depth: metrics.depth * options.sizeMultiplier,
